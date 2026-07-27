@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Ruota — Newsletter degli amici</title>
+
+<!--
+  ============================================================
+  COME MODIFICARE OGNI MESE  (tutto nel blocco <script id="dati"> in fondo)
+  ------------------------------------------------------------
+  - Cambia titolo / sottotitolo della testata.
+  - In "partecipanti", per ognuno cambia:
+        nome       -> il nome che appare sulla ruota
+        contributo -> il testo del pop-up (scrivi quanto vuoi; a capo consentiti)
+  - Aggiungere una persona: copia un blocco { ... } e incollalo (con la virgola).
+  - Togliere una persona: cancella il suo blocco. La ruota si ridisegna da sola
+    con qualsiasi numero di nomi (da 2 in su).
+
+  COME SI USA:
+  - Il bottone "GIRA" al centro fa girare la ruota; quando si ferma si apre il pop-up.
+  - A ruota ferma, cliccando direttamente su un nome si apre il suo pop-up.
+  ============================================================
+-->
+
+<style>
+  :root{
+    --notte:#124a47;          /* sfondo (teal) */
+    --notte-scuro:#0c302e;
+    --ottone:#d9b160;         /* lancetta e mozzo */
+    --ottone-scuro:#9a7a2f;
+    --crema:#f4ecdb;
+    --inchiostro:#2a2233;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 50% 12%, #eceaf1 0%, #e4e2ec 48%, #d8d6e2 100%);
+    color:#3a3746;
+    font-family:"Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    min-height:100vh;
+    padding:clamp(24px,5vw,56px) 18px 72px;
+    text-align:center;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  header{max-width:640px;margin:0 auto clamp(24px,4vw,44px)}
+  .occhiello{font-size:12.5px;letter-spacing:.4em;text-transform:uppercase;color:#d81f74;margin:0 0 14px}
+  h1{
+    font-family:"Fraunces","Playfair Display",Georgia,serif;
+    font-weight:600;font-size:clamp(34px,6.5vw,60px);line-height:1.05;margin:0;color:#2d3047;
+  }
+  .sottotitolo{margin:16px auto 0;max-width:460px;font-size:15.5px;line-height:1.55;color:#56536a}
+
+  /* ---------- Palcoscenico della ruota ---------- */
+  .stage{
+    position:relative;width:min(88vw,440px);aspect-ratio:1;margin:8px auto 0;
+  }
+  /* lancetta in alto che punta verso il basso */
+  .lancetta{
+    position:absolute;top:-6px;left:50%;transform:translateX(-50%);z-index:4;
+    width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;
+    border-top:26px solid var(--ottone);
+    filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));
+  }
+  .lancetta::after{content:"";position:absolute;top:-30px;left:-8px;width:16px;height:16px;border-radius:50%;background:var(--ottone);box-shadow:0 2px 4px rgba(0,0,0,.4)}
+
+  svg.ruota{
+    display:block;width:100%;height:100%;
+    transform:rotate(0deg);transform-origin:50% 50%;
+    transition:transform 4.8s cubic-bezier(.16,1,.28,1);
+    filter:drop-shadow(0 18px 34px rgba(0,0,0,.5));
+  }
+  svg.ruota text{
+    font-family:"Inter",system-ui,sans-serif;font-weight:600;fill:#3a3440;
+    pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.45);stroke-width:.9px;
+  }
+  .wedge{cursor:pointer;transition:filter .2s}
+  .stage.ferma .wedge:hover{filter:brightness(1.12)}
+  .wedge.vince{filter:brightness(1.18) saturate(1.1)}
+
+  /* mozzo centrale = bottone GIRA */
+  .mozzo{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;
+    width:24%;height:24%;border-radius:50%;cursor:pointer;
+    background:radial-gradient(circle at 38% 34%, #f0d089, var(--ottone) 55%, var(--ottone-scuro));
+    border:3px solid #f7e6bd;color:#4a3610;
+    font-family:"Fraunces",serif;font-weight:600;font-size:clamp(24px,6.5vw,38px);line-height:1;letter-spacing:0;
+    box-shadow:0 6px 16px rgba(0,0,0,.45), inset 0 2px 4px rgba(255,255,255,.5);
+    transition:transform .15s, box-shadow .15s;
+  }
+  .mozzo:hover{transform:translate(-50%,-50%) scale(1.05)}
+  .mozzo:active{transform:translate(-50%,-50%) scale(.96)}
+  .mozzo:disabled{cursor:default;opacity:.85}
+  .mozzo:focus-visible{outline:3px solid #2d3047;outline-offset:3px}
+
+  .aiuto{margin:26px auto 0;font-size:13.5px;color:#56536a;max-width:420px;line-height:1.6}
+
+  /* ---------- Pop-up ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:50;display:none;
+    align-items:center;justify-content:center;padding:20px;
+    background:rgba(20,12,32,.72);backdrop-filter:blur(3px);
+  }
+  .overlay.aperto{display:flex;animation:sfuma .25s ease}
+  @keyframes sfuma{from{opacity:0}to{opacity:1}}
+  .carta{
+    background:var(--crema);color:var(--inchiostro);
+    width:min(92vw,480px);border-radius:14px;padding:34px 32px 30px;position:relative;text-align:left;
+    box-shadow:0 24px 60px rgba(0,0,0,.5);
+    animation:entra .3s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes entra{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+  .carta .etichetta{font-size:12px;letter-spacing:.35em;text-transform:uppercase;color:var(--ottone-scuro);margin:0 0 6px}
+  .carta h2{font-family:"Fraunces",serif;font-weight:600;font-size:30px;margin:0 0 16px;line-height:1.1}
+  .carta .rigo{width:44px;height:2px;background:var(--ottone);margin:0 0 18px}
+  .carta .testo{font-family:"Fraunces",Georgia,serif;font-size:18px;line-height:1.6;white-space:pre-line;max-height:58vh;overflow-y:auto;padding-right:6px;overscroll-behavior:contain}
+  .chiudi{
+    position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;
+    border:0;background:rgba(0,0,0,.06);color:#5a5060;font-size:20px;line-height:1;cursor:pointer;
+  }
+  .chiudi:hover{background:rgba(0,0,0,.12)}
+  .chiudi:focus-visible{outline:2px solid var(--ottone-scuro);outline-offset:2px}
+
+  footer{margin:48px auto 0;max-width:520px;font-size:12.5px;color:#6c6980;line-height:1.7}
+  footer b{color:#2d3047;font-weight:600}
+
+  @media (prefers-reduced-motion: reduce){
+    svg.ruota{transition:transform .4s linear}
+    .overlay.aperto,.carta{animation:none}
+  }
+</style>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+
+<body>
+
+  <header>
+    <p class="occhiello" id="occhiello">Newsletter degli amici</p>
+    <h1 id="titolo">La Ruota del mese</h1>
+    <p class="sottotitolo" id="sottotitolo">Gira la ruota per scoprire chi parla per primo — o clicca un nome per aprirlo.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="lancetta" aria-hidden="true"></div>
+    <svg class="ruota" id="ruota" viewBox="0 0 400 400" role="img" aria-label="Ruota con i nomi degli amici"></svg>
+    <button class="mozzo" id="mozzo" aria-label="Gira la ruota" title="Gira la ruota">🎪</button>
+  </div>
+
+  <p class="aiuto">Premi il <b>🎪</b> al centro. A ruota ferma puoi anche cliccare direttamente su un nome.</p>
+
+  <!-- Pop-up -->
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="pop-nome">
+    <div class="carta">
+      <button class="chiudi" id="chiudi" aria-label="Chiudi">&times;</button>
+      <p class="etichetta">Il contributo di</p>
+      <h2 id="pop-nome"></h2>
+      <div class="rigo"></div>
+      <div class="testo" id="pop-testo"></div>
+    </div>
+  </div>
+
+  <footer>
+    <p><b>Per il curatore del prossimo mese:</b> apri questo file con un editor di testo e modifica solo il blocco dati in fondo (nomi e contributi). Il resto si aggiorna da solo.</p>
+  </footer>
+
+<!-- ============ DATI DA MODIFICARE OGNI MESE ============ -->
+<script id="dati">
+  const pagina = {
+    occhiello:  "Newsletter degli amici · marzo",
+    titolo:     "La Ruota di Marzo",
+    sottotitolo:"Gira la ruota per scoprire chi parla per primo — o clicca un nome per aprirlo.",
+
+    partecipanti: [
+      { nome:"Marco",  contributo:"Mese di silenzio e scatoloni: ho traslocato in periferia. Per ora parlo più con i cartoni che con gli umani, ma dalla finestra nuova si vede un cielo assurdo. Venite a trovarmi, cucino io." },
+      { nome:"Giulia", contributo:"Travolta ma a galla. La mostra ha aperto e non è crollato niente — io un po' sì e un po' no. Sto imparando a cavalcare l'onda invece di annegarci.\n\nCanzone del mese: ve la mando in chat." },
+      { nome:"Vittoria", contributo:`Vitoria arriva all'"inizio dell'estate" (in realtà siamo già a metà, le giornate si stanno accorciando, la malinconia subentra prepotente) sull'orlo di una crisi di nervi. Luglio arriva dopo 6 mesi massacranti, anche di cose belle. Sono ufficialmente un'autrice, mi hanno pubblicato a dispetto della mia assenza di lauree (stolti, si sono dimenticati di chiedere); porto in bici vecchi, adulti e bambini più volte a settimana e mi riempio di attività a sfondo bici/comunitario che mi fanno sentire nel posto giusto; ore dormite: molto poche; birre bevute: decisamente troppe; nuove amicizie: siamo in trend positivo; visite agli amigos: viaggiamo su numeri stabili con appuntamenti insindacabili come pride romano, notturne in bicicletta che sanno di umidità e vicinanza, weekend al mare a farsi le coccole, giocare a burraco e parlare parlare parlare; ogni tanto qualcosa si smuove in un posto non ben definito tra la gola, la bocca dello stomaco e le gambe e ci si sente sciocche ma anche così bene.
+
+Però c'è anche imparare a confrontarti con le amiche quando ti fanno male e a volte fa paura iniziare la conversazione e ti scopri più pavida di quello che pensavi; ci sono le giornate in cui uscire dal letto richiede uno sforzo che non avevo mai percepito, non così; c'è la famiglia che assomiglia sempre di più a qualcosa da cui scappare che un luogo a cui tornare con sorriso e serenità; c'è la mancanza delle persone che ami ma stanno lontane; c'è la frustrazione di non incontrare persone interessanti e il pensiero susseguente di essere tu il problema; c'è il lavoro che ti assorbe e ti lascia senza energie nonostante ti piaccia e ti soddisfi; ci sono i confronti con uomini adulti che ti lasciano amaro in bocca e poca speranza nei rapporti di cura interpersonali. C'è anche la presa di coscienza di essere una persona malinconica e (esagero?) triste, e questo forse va bene. Il carattere estroverso e l'attitudine spumeggiante fanno da contrasto, ma il nucleo rimane quello. Accettarlo mi ha donato pace e un mezzo sorriso.
+
+Quest'anno non avere la prospettiva di un viaggione mi ha brutalmente costretto a sedermi con me stessa e dirmi: ora ti fermi e semplicemente stiamo. Attendo e vi farò sapere. Scappo sempre (quasi sempre in posti belli), e questa volta vediamo che succede se invece non lo faccio. Forse accumulerò ore di sonno e faccio la formica per l'autunno, oppure arriva il tanto agognato TSO
+
+p.s. Nell'anno dei trenta ho fatto l'impossibile e mi sono comprata una bici bellissima e nuova (perdonami cessetto) per andare a performare di merda. Propongo viaggio dopo dieci anni (abbiamo tempo) tutte intutate e guai a chi tocca un goccio di alcol mentre pedaliamo!
+
+p.p.s. provata nuova bici (che non ha ancora un nome) verso mari adriatici, nonostante la febbre, e confermo che le gambe vanno da sole, la fatica è pari a 0 rispetto a prima, e mentre pedalavo avevo in testa solo una frase: "quando è stata l'ultima volta che hai fatto qualcosa per la prima volta?". Verrà portata a roma d'agosto se qualcuno presente volesse farsi un giretto anche solo a mangiare fritto a fiumicino batta un colpo!
+
+in case you were missing some old, good advice:
+Libro → Kolchoz - Emmanuel Carrère / rapporti di famiglia analizzati con la pace della terza età e l'uso della letteratura di un genio delle parole
+Film → Project Hail Mary / visivamente splendido, ho pianto tantissimo ti lascia calore e speranza!
+Canzone → Earrings - Malcolm Todd / posso dire solo: hooooot` },
+      { nome:"Sofia",  contributo:"Innamorata, lo confesso. Tutto un po' troppo, e per una volta va benissimo così. Ve la presento al prossimo raduno — preparate pure le domande imbarazzanti." },
+      { nome:"Davide", contributo:"Mese tranquillo, di quelli che non fanno notizia ma tengono in piedi tutto. Ho ripreso a correre la mattina. Chi si unisce a una mezza maratona a settembre?" },
+      { nome:"Elena",  contributo:"Cambio di lavoro in vista, ho paura e sono elettrizzata insieme. Accetto consigli, portafortuna e messaggi a caso alle tre di notte." }
+    ]
+  };
+</script>
+<!-- ============ FINE DATI ============ -->
+
+<script>
+  (function(){
+    const dati = pagina;
+    document.getElementById("occhiello").textContent  = dati.occhiello  || "";
+    document.getElementById("titolo").textContent     = dati.titolo     || "La Ruota";
+    document.getElementById("sottotitolo").textContent= dati.sottotitolo|| "";
+    document.title = dati.titolo || "La Ruota";
+
+    const persone = dati.partecipanti || [];
+    const N = persone.length;
+    const CX = 200, CY = 200, R = 190, rLabel = 118;
+    const seg = 360 / N;
+    const palette = ["#1b998b","#ed217c","#2d3047","#fffd82","#ff9b71"];
+
+    const svg = document.getElementById("ruota");
+    const stage = document.getElementById("stage");
+    const mozzo = document.getElementById("mozzo");
+    const SVGNS = "http://www.w3.org/2000/svg";
+
+    // punto sul bordo, angolo in gradi orario a partire dall'alto
+    function bordo(gradi){
+      const r = (gradi - 90) * Math.PI / 180; // -90: 0° = alto
+      return [CX + R * Math.cos(r), CY + R * Math.sin(r)];
+    }
+
+    function fontSize(){ return N <= 7 ? 17 : (N <= 11 ? 14 : 12); }
+
+    // luminanza di un colore #rrggbb (0 = scuro, 1 = chiaro)
+    function luminanza(hex){
+      const h = hex.replace("#","");
+      const r = parseInt(h.substr(0,2),16), g = parseInt(h.substr(2,2),16), b = parseInt(h.substr(4,2),16);
+      return (0.299*r + 0.587*g + 0.114*b) / 255;
+    }
+
+    const wedges = [];
+    for(let i = 0; i < N; i++){
+      const t0 = i * seg, t1 = (i + 1) * seg;
+      const [x0, y0] = bordo(t0), [x1, y1] = bordo(t1);
+      const large = seg > 180 ? 1 : 0;
+
+      let col = palette[i % palette.length];
+      // evita due colori uguali di fila (anche al giro di boa)
+      if(i > 0 && col === wedges[i-1].col) col = palette[(i+1) % palette.length];
+      if(i === N-1 && N > 2 && col === wedges[0].col) col = palette[(i+2) % palette.length];
+
+      const path = document.createElementNS(SVGNS, "path");
+      path.setAttribute("d", `M${CX},${CY} L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z`);
+      path.setAttribute("fill", col);
+      path.setAttribute("stroke", "rgba(255,255,255,.14)");
+      path.setAttribute("stroke-width", "1.5");
+      path.setAttribute("class", "wedge");
+      path.addEventListener("click", function(){ if(!spinning) apri(i); });
+      svg.appendChild(path);
+      wedges.push({ path, col });
+
+      // etichetta radiale
+      const mid = (i + 0.5) * seg;         // orario dall'alto
+      const phi = mid - 90;                // dall'asse x
+      const flip = (phi > 90 && phi < 270);
+      const g = document.createElementNS(SVGNS, "g");
+      g.setAttribute("transform", `rotate(${phi} ${CX} ${CY})`);
+      const txt = document.createElementNS(SVGNS, "text");
+      const lx = CX + rLabel;
+      txt.setAttribute("x", lx);
+      txt.setAttribute("y", CY);
+      txt.setAttribute("text-anchor", "middle");
+      txt.setAttribute("dominant-baseline", "central");
+      txt.setAttribute("font-size", fontSize());
+      if(flip) txt.setAttribute("transform", `rotate(180 ${lx} ${CY})`);
+      // testo scuro su colori chiari, bianco su colori scuri
+      const chiaro = luminanza(col) > 0.6;
+      txt.style.fill = chiaro ? "#2d3047" : "#ffffff";
+      txt.style.stroke = chiaro ? "rgba(255,255,255,.35)" : "rgba(0,0,0,.25)";
+      txt.textContent = persone[i].nome;
+      g.appendChild(txt);
+      svg.appendChild(g);
+    }
+
+    // cerchio esterno (bordo ottone)
+    const rim = document.createElementNS(SVGNS, "circle");
+    rim.setAttribute("cx", CX); rim.setAttribute("cy", CY); rim.setAttribute("r", R);
+    rim.setAttribute("fill", "none");
+    rim.setAttribute("stroke", "#d9b160");
+    rim.setAttribute("stroke-width", "5");
+    rim.setAttribute("pointer-events", "none");
+    svg.appendChild(rim);
+
+    // ---- rotazione / estrazione ----
+    let rotazione = 0, spinning = false, ultimo = -1;
+
+    function gira(){
+      if(spinning) return;
+      spinning = true;
+      stage.classList.remove("ferma");
+      mozzo.disabled = true;
+      if(ultimo >= 0) wedges[ultimo].path.classList.remove("vince");
+
+      const giri = 5 + Math.floor(Math.random() * 4);       // 5–8 giri
+      rotazione += giri * 360 + Math.random() * 360;
+      svg.style.transform = `rotate(${rotazione}deg)`;
+    }
+
+    svg.addEventListener("transitionend", function(e){
+      if(e.propertyName !== "transform" || !spinning) return;
+      spinning = false;
+      mozzo.disabled = false;
+      stage.classList.add("ferma");
+      const rot = ((rotazione % 360) + 360) % 360;
+      const puntato = (360 - rot) % 360;                    // angolo originale sotto la lancetta
+      const idx = Math.floor(puntato / seg) % N;
+      ultimo = idx;
+      wedges[idx].path.classList.add("vince");
+      setTimeout(function(){ apri(idx); }, 350);
+    });
+
+    mozzo.addEventListener("click", gira);
+
+    // ---- pop-up ----
+    const overlay = document.getElementById("overlay");
+    const chiudiBtn = document.getElementById("chiudi");
+    let ultimoFocus = null;
+
+    function apri(i){
+      document.getElementById("pop-nome").textContent = persone[i].nome;
+      document.getElementById("pop-testo").textContent = persone[i].contributo || "";
+      ultimoFocus = document.activeElement;
+      overlay.classList.add("aperto");
+      chiudiBtn.focus();
+    }
+    function chiudi(){
+      overlay.classList.remove("aperto");
+      if(ultimoFocus) ultimoFocus.focus();
+    }
+    chiudiBtn.addEventListener("click", chiudi);
+    overlay.addEventListener("click", function(e){ if(e.target === overlay) chiudi(); });
+    document.addEventListener("keydown", function(e){ if(e.key === "Escape") chiudi(); });
+  })();
+</script>
+
+</body>
+</html>
